@@ -22,6 +22,7 @@ takes longer than later runs.
 """
 from __future__ import annotations
 
+import contextlib
 import glob
 import math
 import os
@@ -211,14 +212,10 @@ def device_name() -> str:
 def release_memory():
     cp = _CP
     if cp is not None:
-        try:
+        with contextlib.suppress(Exception):
             cp.fft.config.get_plan_cache().clear()  # FFT plans hold work buffers
-        except Exception:
-            pass
-        try:
+        with contextlib.suppress(Exception):
             cp.get_default_memory_pool().free_all_blocks()
-        except Exception:
-            pass
 
 
 def match_tile(**payload) -> dict:

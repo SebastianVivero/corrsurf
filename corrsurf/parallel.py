@@ -14,6 +14,7 @@ to the main process.
 from __future__ import annotations
 
 import concurrent.futures as cf
+import contextlib
 import multiprocessing
 import os
 import shutil
@@ -125,10 +126,8 @@ def _run_tile(payload: dict) -> dict:
 
     if not _WORKER_READY:
         if M._HAS_CV2:
-            try:
+            with contextlib.suppress(Exception):
                 M.cv2.setNumThreads(1)
-            except Exception:
-                pass
         _WORKER_READY = True
     return match_tile(**payload)
 
@@ -188,10 +187,8 @@ def _startup_failed(pool, prev_exe, exc):
 
     if pool is not None:
         _kill(pool)
-    try:
+    with contextlib.suppress(Exception):
         spawn.set_executable(prev_exe)
-    except Exception:
-        pass
     first = next((ln.strip() for ln in str(exc).splitlines() if ln.strip()), "")
     _DISABLED_REASON = (f"worker processes could not start ({type(exc).__name__}"
                         + (f": {first}" if first else "") + ")")
@@ -209,22 +206,16 @@ def _kill(pool):
     except Exception:
         procs = []
     for p in procs:
-        try:
+        with contextlib.suppress(Exception):
             p.terminate()
-        except Exception:
-            pass
-    try:
+    with contextlib.suppress(Exception):
         pool.shutdown(wait=False, cancel_futures=True)
-    except Exception:
-        pass
     deadline = time.monotonic() + 3.0
     for p in procs:  # make sure they are gone (SIGKILL; on Windows terminate is already hard)
-        try:
+        with contextlib.suppress(Exception):
             p.join(max(0.0, deadline - time.monotonic()))
             if p.is_alive():
                 p.kill()
-        except Exception:
-            pass
 
 
 def _shutdown_locked():
