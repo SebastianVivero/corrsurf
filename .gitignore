@@ -1,0 +1,5 @@
+dist/
+__pycache__/
+*.pyc
+.pytest_cache/
+qgis_plugin/corrsurf/engine/
