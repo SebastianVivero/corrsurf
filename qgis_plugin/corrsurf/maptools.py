@@ -1,6 +1,8 @@
 """Map tools for drawing the area of interest on the QGIS map canvas."""
 from __future__ import annotations
 
+import contextlib
+
 from qgis.core import QgsGeometry, QgsRectangle
 from qgis.gui import QgsMapTool, QgsRubberBand
 from qgis.PyQt.QtCore import Qt, pyqtSignal
@@ -117,7 +119,5 @@ def dispose(canvas, *items):
     """Remove rubber bands / vertex markers from the canvas scene."""
     for it in items:
         if it is not None:
-            try:
+            with contextlib.suppress(Exception):  # already gone
                 canvas.scene().removeItem(it)
-            except Exception:  # already gone
-                pass

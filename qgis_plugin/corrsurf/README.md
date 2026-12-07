@@ -128,9 +128,9 @@ This means pip has replaced the NumPy of QGIS, for example during a CuPy 14 inst
 
 If you use CorrSurf in your work, please cite the software (the metadata is in `CITATION.cff`):
 
-> Vivero, S. (2026). *CorrSurf: feature tracking by image correlation for surface displacement and velocity* (Version 1.0.1) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.24938658
+> Vivero, S. (2026). *CorrSurf: feature tracking by image correlation for surface displacement and velocity* (Version 1.0.2) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.24939402
 
-This DOI is for version 1.0.1. To cite all versions (it always resolves to the latest one), use https://doi.org/10.5281/zenodo.24318228
+This DOI is for version 1.0.2. To cite all versions (it always resolves to the latest one), use https://doi.org/10.5281/zenodo.24318228
 
 Please also cite the methods you used (see References).
 

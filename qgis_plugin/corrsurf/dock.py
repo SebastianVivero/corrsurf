@@ -1,6 +1,7 @@
 """CorrSurf dock widget: the plugin's user interface inside QGIS."""
 from __future__ import annotations
 
+import contextlib
 import datetime as _dt
 import math
 import os
@@ -561,12 +562,10 @@ class CorrSurfDock(QgsDockWidget):
         self.parameters_to_ui(Settings().to_dict())  # defaults first
         raw = QgsSettings().value(SETTINGS_KEY, "")
         if raw:
-            try:
+            with contextlib.suppress(Exception):  # corrupt settings are not worth an error
                 import json
 
                 self.parameters_to_ui(json.loads(raw))
-            except Exception:  # corrupt settings are not worth an error
-                pass
         self.update_info()
 
     def _store_parameters(self):
@@ -1231,31 +1230,23 @@ class CorrSurfDock(QgsDockWidget):
     # ========================================================== cleanup
     def cleanup(self):
         """Called by the plugin on unload."""
-        try:
+        with contextlib.suppress(Exception):
             self._store_parameters()
-        except Exception:
-            pass
         for t in (self.task, self.gpu_task):  # their results must not reach this dock any more
             if t is not None:
                 t.on_done = lambda _t: None
                 t.cancel()
         self.task = self.gpu_task = None
-        try:
+        with contextlib.suppress(Exception):
             _parallel.shutdown()  # stop the worker processes
-        except Exception:
-            pass
         self._filter_timer.stop()
         self.btn_inspect.setChecked(False)
         self._release_tool()
-        try:
+        with contextlib.suppress(Exception):
             self.canvas.destinationCrsChanged.disconnect(self._show_aoi)
             self.canvas.mapToolSet.disconnect(self._on_map_tool_set)
-        except Exception:
-            pass
-        try:
+        with contextlib.suppress(Exception):
             self.canvas.destinationCrsChanged.disconnect(self.coreg.show_area)
-        except Exception:
-            pass
         self.coreg.cleanup()
         dispose(self.canvas, self.aoi_band, self._marker)
         self.aoi_band = self._marker = None
