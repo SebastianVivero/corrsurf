@@ -1,0 +1,15 @@
+# conda env create -f environment.yml && conda activate corrsurf
+name: corrsurf
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - numpy
+  - scipy
+  - matplotlib
+  - pyside6
+  - rasterio
+  - pip
+  - pip:
+      - opencv-python-headless  # optional, faster NCC
+      # - cupy-cuda12x[ctk]     # optional: NVIDIA GPU matching (compute: "gpu")

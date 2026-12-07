@@ -1,0 +1,11 @@
+numpy>=1.22
+scipy>=1.8
+matplotlib>=3.6
+PySide6>=6.4
+rasterio>=1.3
+# Optional: about 2x faster normalized cross-correlation.
+# Use the "headless" build; the regular opencv-python ships its own Qt and can clash with PySide6.
+# opencv-python-headless>=4.6
+# Optional: matching on an NVIDIA GPU (Settings.compute = "gpu"); with NumPy 2.x this also
+# installs the CUDA libraries. With NumPy 1.x use "cupy-cuda12x<14" and the CUDA Toolkit 12.
+# cupy-cuda12x[ctk]

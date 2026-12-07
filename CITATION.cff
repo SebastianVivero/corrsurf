@@ -1,0 +1,87 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "CorrSurf: feature tracking by image correlation for surface displacement and velocity"
+version: 1.0.0
+doi: 10.5281/zenodo.24318229
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.24318229
+    description: "This version (1.0.0)"
+  - type: doi
+    value: 10.5281/zenodo.24318228
+    description: "All versions (always resolves to the latest)"
+date-released: 2026-11-17
+url: "https://doi.org/10.5281/zenodo.24318229"
+repository-code: "https://github.com/SebastianVivero/corrsurf"
+license: GPL-3.0-or-later
+authors:
+  - family-names: Vivero
+    given-names: Sebastián
+    orcid: "https://orcid.org/0000-0002-1813-9575"
+    affiliation: "École Polytechnique Fédérale de Lausanne (EPFL)"
+abstract: >-
+  CorrSurf measures surface displacement and velocity of rock glaciers, landslides,
+  glaciers and other mass movements by area-based image matching (feature tracking)
+  between two co-registered, orthorectified rasters. It offers normalized
+  cross-correlation, orientation correlation and phase correlation with sub-pixel
+  precision, quality filters, back-matching, co-registration from stable ground
+  (shift, Helmert or affine), a point inspector, and parallel CPU or NVIDIA GPU
+  matching. It comes as a QGIS plugin (QGIS 3.28+ and QGIS 4) and as a standalone
+  desktop application with a command-line tool. It is an independent implementation
+  of published methods and does not contain or derive from CIAS code.
+keywords:
+  - feature tracking
+  - image correlation
+  - image matching
+  - surface displacement
+  - velocity
+  - rock glacier
+  - landslide
+  - mass movement
+  - glacier
+  - permafrost
+  - remote sensing
+  - QGIS plugin
+references:
+  - type: article
+    title: "Surface geometry, thickness changes and flow fields on creeping mountain permafrost: automatic extraction by digital image analysis"
+    authors:
+      - family-names: Kääb
+        given-names: A.
+      - family-names: Vollmer
+        given-names: M.
+    journal: "Permafrost and Periglacial Processes"
+    year: 2000
+    volume: 11
+    issue: "4"
+    start: 315
+    end: 326
+    doi: "10.1002/1099-1530(200012)11:4<315::AID-PPP365>3.0.CO;2-J"
+  - type: article
+    title: "Sub-pixel precision image matching for measuring surface displacements on mass movements using normalized cross-correlation"
+    authors:
+      - family-names: Debella-Gilo
+        given-names: M.
+      - family-names: Kääb
+        given-names: A.
+    journal: "Remote Sensing of Environment"
+    year: 2011
+    volume: 115
+    issue: "1"
+    start: 130
+    end: 142
+    doi: "10.1016/j.rse.2010.08.012"
+  - type: article
+    title: "Evaluation of existing image matching methods for deriving glacier surface displacements globally from optical satellite imagery"
+    authors:
+      - family-names: Heid
+        given-names: T.
+      - family-names: Kääb
+        given-names: A.
+    journal: "Remote Sensing of Environment"
+    year: 2012
+    volume: 118
+    start: 339
+    end: 355
+    doi: "10.1016/j.rse.2011.11.024"

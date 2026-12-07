@@ -1,0 +1,20 @@
+[general]
+name=CorrSurf
+qgisMinimumVersion=3.28
+qgisMaximumVersion=4.99
+description=Feature tracking by image correlation: surface displacement and velocity of rock glaciers, landslides and other mass movements from two rasters.
+about=CorrSurf matches a regular grid of points between two co-registered rasters (an earlier and a later image) using normalized cross-correlation, orientation correlation or phase correlation with sub-pixel precision (peak fitting on the correlation surface, or bi-cubic interpolation of the image intensities prior to matching after Debella-Gilo and Kaab 2011). A point inspector shows the reference block, the search window and the correlation surface for any clicked point, so window sizes can be tuned before a run. Matching runs in the background; results are added as velocity arrows coloured by magnitude, rejected points and a velocity raster, and quality filters (correlation peak, peak ratio, maximum displacement, normalized median test) update the layers live. Optional co-registration from stable ground (shift, Helmert or affine transformation with a residual report) removes misregistration, and a back-matching check rejects inconsistent matches. Large grids are matched on all CPU cores in parallel, or optionally on an NVIDIA GPU (CUDA, via CuPy). Results export to CSV, GeoJSON and GeoTIFF. Only NumPy and GDAL (shipped with QGIS) are required; SciPy and OpenCV are used for speed when installed. Independent implementation in Python of the published methods with extra features (e.g., Kaab and Vollmer 2000; Debella-Gilo and Kaab 2011; Heid and Kaab 2012).
+version=1.0.0
+author=Sebastián Vivero
+email=sebastian.viveroandrade@epfl.ch
+homepage=https://doi.org/10.5281/zenodo.24318228
+repository=https://github.com/SebastianVivero/corrsurf
+tracker=https://github.com/SebastianVivero/corrsurf/issues
+category=Raster
+icon=icon.png
+tags=rock glacier,landslide,mass movement,glacier,feature tracking,image matching,image correlation,displacement,velocity,remote sensing,cryosphere
+experimental=True
+deprecated=False
+hasProcessingProvider=no
+changelog=1.0.0 First release.
+; Licensed under GPL-3.0-or-later (see LICENSE).
