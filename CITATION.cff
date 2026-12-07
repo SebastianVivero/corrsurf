@@ -2,17 +2,17 @@ cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
 type: software
 title: "CorrSurf: feature tracking by image correlation for surface displacement and velocity"
-version: 1.0.1
-doi: 10.5281/zenodo.24938658
+version: 1.0.2
+doi: 10.5281/zenodo.24939402
 identifiers:
   - type: doi
-    value: 10.5281/zenodo.24938658
-    description: "This version (1.0.1)"
+    value: 10.5281/zenodo.24939402
+    description: "This version (1.0.2)"
   - type: doi
     value: 10.5281/zenodo.24318228
     description: "All versions (always resolves to the latest)"
 date-released: 2026-12-07
-url: "https://doi.org/10.5281/zenodo.24938658"
+url: "https://doi.org/10.5281/zenodo.24939402"
 repository-code: "https://github.com/SebastianVivero/corrsurf"
 license: GPL-3.0-or-later
 authors:
