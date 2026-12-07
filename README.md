@@ -188,9 +188,9 @@ The tests check sub-pixel accuracy on known shifts and the full pipeline on the 
 
 If you use CorrSurf in your work, please cite the software (the metadata is in `CITATION.cff`):
 
-> Vivero, S. (2026). *CorrSurf: feature tracking by image correlation for surface displacement and velocity* (Version 1.0.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.24318229
+> Vivero, S. (2026). *CorrSurf: feature tracking by image correlation for surface displacement and velocity* (Version 1.0.1) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.24938658
 
-This DOI is for version 1.0.0. To cite all versions (it always resolves to the latest one), use https://doi.org/10.5281/zenodo.24318228
+This DOI is for version 1.0.1. To cite all versions (it always resolves to the latest one), use https://doi.org/10.5281/zenodo.24318228
 
 Please also cite the methods you used (see References).
 
