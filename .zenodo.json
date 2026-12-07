@@ -1,0 +1,65 @@
+{
+  "upload_type": "software",
+  "title": "CorrSurf: feature tracking by image correlation for surface displacement and velocity",
+  "version": "1.0.0",
+  "creators": [
+    {
+      "name": "Vivero, Sebastián",
+      "orcid": "0000-0002-1813-9575",
+      "affiliation": "École Polytechnique Fédérale de Lausanne (EPFL)"
+    }
+  ],
+  "description": "<p>CorrSurf measures surface displacement and velocity of rock glaciers, landslides, glaciers and other mass movements by area-based image matching (feature tracking) between two co-registered, orthorectified rasters: an earlier and a later image.</p><p>Main features:</p><ul><li>Three matching methods: normalized cross-correlation (NCC), orientation correlation (OC) and phase correlation (PC).</li><li>Sub-pixel precision by peak fitting on the correlation surface (parabolic, Gaussian, 2-D quadratic) or by bi-cubic interpolation of the image intensities before matching (Debella-Gilo &amp; K&auml;&auml;b, 2011).</li><li>Quality measures for every point (correlation peak, peak ratio, border flag) and live filters: minimum peak, minimum peak ratio, maximum displacement and the normalized median test.</li><li>Back-matching check that rejects inconsistent matches.</li><li>Co-registration from stable ground: shift, Helmert or affine transformation with automatic or manual outlier rejection and a residual report.</li><li>Point inspector showing the reference block, the search window and the correlation surface, to tune the window sizes before a run.</li><li>Velocity in m/yr from the image dates; outputs to CSV, GeoJSON points and vectors, a multi-band GeoTIFF and JSON metadata.</li><li>Tiled reading of large images, matching on all CPU cores in parallel or on an NVIDIA GPU (CUDA, via CuPy).</li></ul><p>CorrSurf comes as a QGIS plugin (QGIS 3.28+ and QGIS 4) and as a standalone desktop application with a command-line tool; both share the same Python engine. It follows the image-correlation workflow described for CIAS (K&auml;&auml;b &amp; Vollmer, 2000; Heid &amp; K&auml;&auml;b, 2012). It is an independent implementation written from the published methods; it does not contain or derive from CIAS code and is not affiliated with it.</p><p>Files in this record:</p><ul><li><code>corrsurf-1.0.0-source.zip</code>: complete source code (engine, desktop app, command-line tool, QGIS plugin sources, tests, demo-data generator and documentation).</li><li><code>corrsurf-qgis-plugin-1.0.0.zip</code>: the installable QGIS plugin. In QGIS, use <i>Plugins &gt; Manage and Install Plugins &gt; Install from ZIP</i>.</li></ul>",
+  "access_right": "open",
+  "license": "gpl-3.0-or-later",
+  "language": "eng",
+  "keywords": [
+    "feature tracking",
+    "image correlation",
+    "image matching",
+    "surface displacement",
+    "velocity",
+    "rock glacier",
+    "landslide",
+    "mass movement",
+    "glacier",
+    "permafrost",
+    "remote sensing",
+    "orientation correlation",
+    "co-registration",
+    "QGIS plugin",
+    "Python"
+  ],
+  "notes": "Requirements: Python 3.10 or newer and NumPy; rasterio or GDAL for raster input and output (the QGIS plugin uses the GDAL shipped with QGIS). Optional: SciPy and OpenCV for speed, CuPy for NVIDIA GPU matching. The desktop application uses PySide6 and Matplotlib.",
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/SebastianVivero/corrsurf",
+      "relation": "isSupplementTo",
+      "resource_type": "software"
+    },
+    {
+      "identifier": "https://doi.org/10.1002/1099-1530(200012)11:4<315::AID-PPP365>3.0.CO;2-J",
+      "relation": "references",
+      "resource_type": "publication-article"
+    },
+    {
+      "identifier": "https://doi.org/10.1016/j.rse.2010.08.012",
+      "relation": "references",
+      "resource_type": "publication-article"
+    },
+    {
+      "identifier": "https://doi.org/10.1016/j.rse.2011.11.024",
+      "relation": "references",
+      "resource_type": "publication-article"
+    }
+  ],
+  "references": [
+    "Debella-Gilo, M., & Kääb, A. (2011). Sub-pixel precision image matching for measuring surface displacements on mass movements using normalized cross-correlation. Remote Sensing of Environment, 115(1), 130–142. https://doi.org/10.1016/j.rse.2010.08.012",
+    "Fitch, A. J., Kadyrov, A., Christmas, W. J., & Kittler, J. (2002). Orientation correlation. Proc. British Machine Vision Conference, 133–142.",
+    "Heid, T., & Kääb, A. (2012). Evaluation of existing image matching methods for deriving glacier surface displacements globally from optical satellite imagery. Remote Sensing of Environment, 118, 339–355. https://doi.org/10.1016/j.rse.2011.11.024",
+    "Kääb, A., & Vollmer, M. (2000). Surface geometry, thickness changes and flow fields on creeping mountain permafrost: automatic extraction by digital image analysis. Permafrost and Periglacial Processes, 11(4), 315–326. https://doi.org/10.1002/1099-1530(200012)11:4<315::AID-PPP365>3.0.CO;2-J",
+    "Keys, R. G. (1981). Cubic convolution interpolation for digital image processing. IEEE Transactions on Acoustics, Speech, and Signal Processing, 29, 1153–1160.",
+    "Kuglin, C. D., & Hines, D. C. (1975). The phase correlation image alignment method. Proc. IEEE Int. Conf. on Cybernetics and Society, 163–165.",
+    "Westerweel, J., & Scarano, F. (2005). Universal outlier detection for PIV data. Experiments in Fluids, 39(6), 1096–1100."
+  ]
+}
