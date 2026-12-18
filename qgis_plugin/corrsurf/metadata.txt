@@ -13,10 +13,10 @@ tracker=https://github.com/SebastianVivero/corrsurf/issues
 category=Raster
 icon=icon.png
 tags=rock glacier,landslide,mass movement,glacier,feature tracking,image matching,image correlation,displacement,velocity,remote sensing,cryosphere
-experimental=True
+experimental=False
 deprecated=False
 hasProcessingProvider=no
-changelog=1.0.3 Multi-core runs: worker processes start more robustly inside QGIS, so no extra QGIS windows open; if they still cannot start, the log says why. Clearer message when the area of interest holds no grid points. New filters: Min. displacement (flag 9, displacement too small) hides stable ground or movement below the noise level; Azimuth range (flag 10, azimuth outside range) keeps only vectors pointing in the expected direction.
+changelog=1.0.3 First stable release (no longer experimental). Multi-core runs: worker processes start more robustly inside QGIS, so no extra QGIS windows open; if they still cannot start, the log says why. Clearer message when the area of interest holds no grid points. New filters: Min. displacement (flag 9, displacement too small) hides stable ground or movement below the noise level; Azimuth range (flag 10, azimuth outside range) keeps only vectors pointing in the expected direction.
     1.0.2 Clean-up code rewritten for the plugin repository's security scan (no change in behaviour).
     1.0.1 Links to the GitHub repository and issue tracker; small code clean-up.
     1.0.0 First release.
