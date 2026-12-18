@@ -168,6 +168,58 @@ def test_aoi_exports_and_settings():
     prj.close()
 
 
+def test_displacement_limits():
+    prj, res = _run("OC")
+    err, glacier, snow = _errors(res)
+    d = np.hypot(res.dx, res.dy)
+    base = res.flag.copy()
+    lo = float(np.nanpercentile(d[res.valid & glacier], 10))  # ~0.8 px; stable ground < 0.2 px
+    prj.settings.min_displacement_px = lo
+    prj.refilter()
+    f = prj.results.flag
+    small = f == M.TOOSMALL
+    assert small.any() and (d[small] < lo).all()
+    assert (base[small] == M.OK).all()  # only points that passed every other filter
+    assert small[~glacier & (base == M.OK)].mean() > 0.99  # valid stable ground is hidden
+    # applied after the median test: the outliers do not change
+    np.testing.assert_array_equal(f == M.OUTLIER, base == M.OUTLIER)
+    assert M.FLAG_NAMES[M.TOOSMALL] == "displacement too small"
+    hi = float(np.nanpercentile(d[res.valid & glacier], 50))
+    prj.settings.min_displacement_px = 0.0
+    prj.settings.max_displacement_px = hi
+    prj.refilter()
+    big = prj.results.flag == M.TOOLARGE
+    assert big.any() and (d[big] > hi).all() and not (prj.results.flag == M.TOOSMALL).any()
+    prj.close()
+
+
+def test_azimuth_range():
+    from corrsurf.pipeline import azimuth_in_range
+
+    az = np.array([0.0, 10, 59, 61, 90, 180, 299, 301, 359.9])
+    assert azimuth_in_range(az, 300, 60).tolist() == [1, 1, 1, 0, 0, 0, 0, 1, 1]  # through north
+    assert azimuth_in_range(az, 90, 180).tolist() == [0, 0, 0, 0, 1, 1, 0, 0, 0]
+    assert azimuth_in_range(az, 0, 360).all()
+    prj, res = _run("OC")
+    base = res.flag.copy()
+    moving = (base == M.OK) & (res.displacement > 5.0)  # m; stable ground < 2 m
+    main = float(np.median(res.azimuth[moving]))  # main flow direction of the demo glacier
+    lo, hi = (main - 30) % 360, (main + 30) % 360
+    prj.settings.min_displacement_px = 0.5
+    prj.settings.azimuth_filter, prj.settings.azimuth_min, prj.settings.azimuth_max = True, lo, hi
+    prj.refilter()
+    f = prj.results.flag
+    off = f == M.AZIMUTH
+    assert (base[off] == M.OK).all() and not azimuth_in_range(res.azimuth[off], lo, hi).any()
+    assert azimuth_in_range(res.azimuth[f == M.OK], lo, hi).all()
+    assert (f[moving] == M.OK).mean() > 0.8  # the glacier flow passes
+    np.testing.assert_array_equal(f == M.OUTLIER, base == M.OUTLIER)  # after the median test
+    prj.settings.azimuth_min, prj.settings.azimuth_max = (main + 150) % 360, (main + 210) % 360
+    prj.refilter()  # the opposite direction: hardly any glacier point passes
+    assert (prj.results.flag[moving] == M.OK).mean() < 0.05
+    prj.close()
+
+
 def test_coregistration_helmert():
     """Recover a known shift/scale/rotation from stable ground and remove it."""
     demo = _demo()
@@ -213,7 +265,6 @@ def test_back_matching():
     prj.close()
 
 
-
 # -------------------------------------------------------------- performance
 def test_worker_processes_match_serial():
     """Worker processes on several cores give exactly the serial results."""
@@ -243,6 +294,53 @@ def test_worker_processes_fall_back_to_serial():
             parallel.shutdown()  # also forgets the failure
         assert any(expect in n for n in res.notes), res.notes
         assert res.valid.sum() > 1000
+
+
+def test_windows_worker_program_inside_qgis():
+    """On Windows inside QGIS: pythonw.exe is chosen and the venv redirect is switched off."""
+    import types
+
+    from corrsurf import parallel as P
+
+    root = tempfile.mkdtemp()
+    qgis_bin, py_home = os.path.join(root, "bin"), os.path.join(root, "apps", "Python312")
+    os.makedirs(qgis_bin)
+    os.makedirs(py_home)
+    for f in (os.path.join(qgis_bin, "python3.exe"), os.path.join(qgis_bin, "qgis-bin.exe"),
+              os.path.join(py_home, "pythonw.exe"), os.path.join(py_home, "python.exe")):
+        open(f, "w").close()
+    fake = types.ModuleType("multiprocessing.popen_spawn_win32")
+    fake.WINENV = True  # sys.executable (python3.exe) != sys._base_executable (qgis-bin.exe)
+    saved = dict(win=P._WINDOWS, exe=sys.executable, prefix=sys.exec_prefix,
+                 base_prefix=sys.base_exec_prefix, base=getattr(sys, "_base_executable", None),
+                 qgis=sys.modules.get("qgis"), mod=sys.modules.get(fake.__name__))
+    try:
+        P._WINDOWS = True
+        sys.executable = os.path.join(qgis_bin, "python3.exe")  # what QGIS reports
+        sys._base_executable = os.path.join(qgis_bin, "qgis-bin.exe")
+        sys.exec_prefix = sys.base_exec_prefix = py_home
+        sys.modules["qgis"] = types.ModuleType("qgis")
+        sys.modules[fake.__name__] = fake
+        exe = P.python_executable()
+        assert exe == os.path.join(py_home, "pythonw.exe"), exe  # no console windows
+        with P._SpawnGuard(exe):
+            assert fake.WINENV is False  # spawn starts exe, not the QGIS program
+        assert fake.WINENV is True
+        assert "base program " + sys._base_executable in P._host_info()
+        os.remove(os.path.join(py_home, "pythonw.exe"))  # no pythonw: use a Python that exists
+        assert P.python_executable() == sys.executable
+        sys._base_executable = os.path.join(root, "base", "python.exe")  # a real venv
+        with P._SpawnGuard(sys.executable):
+            assert fake.WINENV is True  # left alone
+    finally:
+        P._WINDOWS = saved["win"]
+        sys.executable, sys.exec_prefix = saved["exe"], saved["prefix"]
+        sys.base_exec_prefix, sys._base_executable = saved["base_prefix"], saved["base"]
+        for name, mod in (("qgis", saved["qgis"]), (fake.__name__, saved["mod"])):
+            if mod is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = mod
 
 
 def test_gpu_batched_code_matches_cpu():
@@ -482,7 +580,6 @@ def test_cuda12_libraries_are_found_next_to_cuda13():
         gpu.CUDA_NOTES.clear()
     assert "nvidia-cuda-nvrtc-cu12" in gpu.cuda_hint("CuPy failed to load nvrtc64_120_0.dll")
     assert gpu.cuda_hint("out of memory") == ""
-
 
 
 if __name__ == "__main__":
