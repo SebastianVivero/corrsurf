@@ -18,7 +18,7 @@ It follows the image-correlation workflow described for CIAS (Kääb & Vollmer, 
   - **PC**: phase correlation. It uses an apodized window with a Gaussian-weighted cross-power spectrum (Kuglin & Hines, 1975).
 - **Sub-pixel peak fitting**: parabolic, Gaussian or a 2-D quadratic surface.
 - **Quality measures for every point**: correlation peak, peak ratio (highest / second-highest peak), and a flag when the peak lies on the border of the search window.
-- **Live filters, no re-matching needed**: minimum peak, minimum peak ratio, maximum displacement, and the normalized median test (Westerweel & Scarano, 2005).
+- **Live filters, no re-matching needed**: minimum peak, minimum peak ratio, minimum and maximum displacement, an azimuth range, and the normalized median test (Westerweel & Scarano, 2005).
 - **Point inspector**: click anywhere to see the reference block, the search window and the correlation surface for the current settings. Use it to tune the window sizes before running the grid.
 - **Blink comparator**: flips between the two images.
 - **Velocity**: given the image dates, it computes velocity in m/yr. Dates are read from file names such as Sentinel-2 or Landsat product names, or `..._2020-08-15.tif`.
@@ -98,6 +98,8 @@ Both work from the command line through the settings file. With `coreg_enabled: 
 | Min. peak | Values are not comparable between methods. Starting points: NCC 0.6, OC 0.15, PC 0.3. Check them with the inspector. |
 | Peak ratio | 1.2–1.5 removes ambiguous matches with competing peaks. |
 | Median test | Threshold 2–3 with a 3 × 3 window is standard. Use 5 × 5 for noisy fields. |
+| Min. displacement | Hides points that move less than the threshold, e.g. stable ground or movement below the noise level (measure it on stable ground, see below). It is applied after the median test, so slow points still count as neighbours there. Off (0) by default. |
+| Azimuth range | Keeps only vectors that point in the expected direction of movement, e.g. downslope. Azimuth is in degrees clockwise from grid north; a range such as 300° to 60° passes through north. Like the minimum displacement it is applied after the median test; combine the two so that stable ground, whose direction is random, is removed as *displacement too small* first. Off by default. |
 
 Always check **stable ground**. The displacements there should scatter around zero. A systematic offset means the images are not perfectly co-registered.
 
@@ -137,6 +139,8 @@ The flags are:
 | 6 | displacement too large |
 | 7 | neighbourhood outlier |
 | 8 | back-matching mismatch |
+| 9 | displacement too small |
+| 10 | azimuth outside range |
 
 ## Speed: CPU cores and GPU
 
@@ -188,9 +192,9 @@ The tests check sub-pixel accuracy on known shifts and the full pipeline on the 
 
 If you use CorrSurf in your work, please cite the software (the metadata is in `CITATION.cff`):
 
-> Vivero, S. (2026). *CorrSurf: feature tracking by image correlation for surface displacement and velocity* (Version 1.0.2) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.24939402
+> Vivero, S. (2026). *CorrSurf: feature tracking by image correlation for surface displacement and velocity* (Version 1.0.3) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.25390935
 
-This DOI is for version 1.0.2. To cite all versions (it always resolves to the latest one), use https://doi.org/10.5281/zenodo.24318228
+This DOI is for version 1.0.3. To cite all versions (it always resolves to the latest one), use https://doi.org/10.5281/zenodo.24318228
 
 Please also cite the methods you used (see References).
 
