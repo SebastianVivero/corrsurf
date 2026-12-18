@@ -54,7 +54,11 @@ class Settings:
     aoi: list = field(default_factory=list)  # polygon [[x, y], ...] in map coordinates
     min_peak: float = 0.6
     min_peak_ratio: float = 1.0  # 1 = off
+    min_displacement_px: float = 0.0  # 0 = off
     max_displacement_px: float = 0.0  # 0 = off
+    azimuth_filter: bool = False  # keep only directions from azimuth_min to azimuth_max
+    azimuth_min: float = 0.0  # degrees clockwise from north (map grid north)
+    azimuth_max: float = 360.0  # a range such as 300 to 60 passes through north
     median_filter: bool = True
     median_window: int = 3
     median_threshold: float = 3.0
@@ -229,8 +233,9 @@ def normalized_median_test(u, v, valid, size=3, threshold=3.0, eps=0.1):
     return out
 
 
-FILTER_FIELDS = ("min_peak", "min_peak_ratio", "max_displacement_px", "median_filter",
-                 "median_window", "median_threshold", "back_tolerance")
+FILTER_FIELDS = ("min_peak", "min_peak_ratio", "min_displacement_px", "max_displacement_px",
+                 "azimuth_filter", "azimuth_min", "azimuth_max",
+                 "median_filter", "median_window", "median_threshold", "back_tolerance")
 
 
 def apply_filters(res: Results, s: Settings) -> None:
@@ -257,7 +262,33 @@ def apply_filters(res: Results, s: Settings) -> None:
     if s.median_filter:
         bad = normalized_median_test(res.dx, res.dy, ok, s.median_window, s.median_threshold)
         f[bad] = M.OUTLIER
+        ok &= ~bad
+    # Last, so that slow points and other directions still serve as neighbours in the
+    # median test: these two select what is shown, they do not judge match quality.
+    if s.min_displacement_px > 0:
+        bad = ok & (np.hypot(res.dx, res.dy) < s.min_displacement_px)
+        f[bad] = M.TOOSMALL
+        ok &= ~bad
+    if s.azimuth_filter and res.azimuth is not None:
+        bad = ok & ~azimuth_in_range(res.azimuth, s.azimuth_min, s.azimuth_max)
+        f[bad] = M.AZIMUTH
     res.flag = f
+
+
+def azimuth_in_range(az, lo: float, hi: float):
+    """True where the azimuth ``az`` (degrees, 0-360) lies from ``lo`` to ``hi``.
+
+    The range runs clockwise from ``lo`` to ``hi``; when ``lo`` > ``hi`` it passes
+    through north (300 to 60 keeps north-west to north-east). 0 to 360 keeps all.
+    """
+    az = np.asarray(az, dtype=float)
+    lo, hi = float(lo), float(hi)
+    if hi - lo >= 360.0:
+        return np.isfinite(az)
+    lo, hi = lo % 360.0, hi % 360.0
+    if lo <= hi:
+        return (az >= lo) & (az <= hi)
+    return (az >= lo) | (az <= hi)
 
 
 # ------------------------------------------------------------ preprocess
@@ -418,12 +449,33 @@ class Project:
         rows = np.arange(first(rmin), rmax, sp)
         cols = np.arange(first(cmin), cmax, sp)
         if rows.size == 0 or cols.size == 0:
-            raise ValueError("The area of interest contains no grid points.")
+            raise ValueError(self.aoi_problem(s))
         inside = np.ones((rows.size, cols.size), bool)
         if rings:
             cc, rr = np.meshgrid(cols + 0.5, rows + 0.5)
             inside = points_in_rings(cc, rr, rings)
         return rows, cols, inside
+
+    def aoi_problem(self, s: Settings | None = None) -> str:
+        """Why the area of interest holds no grid point, in words a user can act on."""
+        s, im = s or self.settings, self.image1
+        rings = aoi_rings(s.aoi)
+        if not rings:
+            return "Image 1 is smaller than the grid spacing: reduce Grid spacing."
+        allp = np.vstack(rings)
+        l, r, b, t = im.extent
+        ax0, ax1 = float(allp[:, 0].min()), float(allp[:, 0].max())
+        ay0, ay1 = float(allp[:, 1].min()), float(allp[:, 1].max())
+        fmt = lambda v: f"{v:,.0f}" if abs(v) >= 1000 else f"{v:.6g}"  # noqa: E731
+        if ax1 < l or ax0 > r or ay1 < b or ay0 > t:
+            return ("The area of interest does not overlap image 1.\n"
+                    f"Area: x {fmt(ax0)} to {fmt(ax1)}, y {fmt(ay0)} to {fmt(ay1)}.\n"
+                    f"Image 1: x {fmt(l)} to {fmt(r)}, y {fmt(b)} to {fmt(t)}.\n"
+                    "Draw it over image 1, or check the CRS of the polygon layer.")
+        res = im.transform.res[0]
+        return ("No grid point falls inside the area of interest: it is smaller than the grid "
+                f"spacing ({s.grid_spacing} px = {s.grid_spacing * res:g} map units). "
+                "Reduce Grid spacing in the Matching tab, or draw a larger area.")
 
     @staticmethod
     def _pad(s: Settings) -> int:

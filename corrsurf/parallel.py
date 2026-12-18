@@ -5,16 +5,20 @@ Threads do not help here: most of the per-point work is Python code, which
 runs one thread at a time. Separate processes each have their own Python, so
 the work scales with the number of cores.
 
-Worker processes are started with the "spawn" method. Inside QGIS
-``sys.executable`` is the QGIS program, so the Python interpreter that ships
-with QGIS is located and used instead (``pythonw.exe`` on Windows, so no
-console windows appear). If the pool cannot be started, matching falls back
-to the main process.
+Worker processes are started with the "spawn" method, with the Python
+interpreter that ships with QGIS (``pythonw.exe`` on Windows when it exists,
+so no console windows appear). While the workers are created,
+:class:`_SpawnGuard` hides the settings of the embedding program that would
+make "spawn" start the program itself or re-run its main script in every
+worker. All workers are
+created when the pool starts, under that guard. If the pool cannot be started,
+matching falls back to the main process.
 """
 from __future__ import annotations
 
 import concurrent.futures as cf
 import contextlib
+import importlib
 import multiprocessing
 import os
 import shutil
@@ -29,6 +33,7 @@ if multiprocessing.current_process().name != "MainProcess":
         os.environ.setdefault(_v, "1")
 
 MAX_WORKERS_WINDOWS = 61  # limit of ProcessPoolExecutor on Windows
+_WINDOWS = os.name == "nt"
 STARTUP_TIMEOUT = 120.0  # s for the first worker to answer
 
 _LOCK = threading.Lock()
@@ -57,24 +62,29 @@ def resolve_workers(n: int) -> int:
 
 
 def python_executable() -> str | None:
-    """The Python interpreter to start worker processes with."""
+    """The Python interpreter to start worker processes with.
+
+    Inside QGIS ``sys.executable`` may be the QGIS program itself or a Python
+    path that QGIS set, so the file is checked to exist. On Windows, with a
+    graphical parent (QGIS, the CorrSurf window), ``pythonw.exe`` is preferred:
+    ``python.exe`` would open a console window for every worker.
+    """
     exe = sys.executable or ""
-    base = os.path.basename(exe).lower()
-    if base.startswith("python"):
-        if os.name == "nt" and base == "python.exe":
-            w = os.path.join(os.path.dirname(exe), "pythonw.exe")
-            if _is_gui_parent() and os.path.isfile(w):
-                return w
-        return exe
-    cands = []
-    dirs = [sys.exec_prefix, sys.base_exec_prefix, os.path.dirname(exe)]
-    if os.name == "nt":
-        for d in dirs:
-            cands += [os.path.join(d, "pythonw.exe"), os.path.join(d, "python.exe")]
+    own = exe if _is_python(exe) and os.path.isfile(exe) else ""
+    dirs = []
+    for d in (os.path.dirname(exe), sys.exec_prefix, sys.base_exec_prefix):
+        if d and not any(_same_path(d, k) for k in dirs):
+            dirs.append(d)
+    if _WINDOWS:
+        if _is_gui_parent():
+            for d in dirs:
+                w = os.path.join(d, "pythonw.exe")
+                if os.path.isfile(w):
+                    return w
+        cands = [own] + [os.path.join(d, n) for d in dirs for n in ("python.exe", "python3.exe")]
     else:
         ver = f"python{sys.version_info.major}.{sys.version_info.minor}"
-        for d in dirs:
-            cands += [os.path.join(d, "bin", ver), os.path.join(d, "bin", "python3")]
+        cands = [own] + [os.path.join(d, "bin", n) for d in dirs for n in (ver, "python3")]
         cands.append(shutil.which(ver) or "")
     for c in cands:
         if c and os.path.isfile(c):
@@ -82,25 +92,96 @@ def python_executable() -> str | None:
     return None
 
 
-class _SafeMain:
-    """While worker processes start, hide a ``__main__.__file__`` that is not a real
-    script (embedded interpreters such as QGIS, interactive sessions); otherwise
-    "spawn" would try to re-run it in every worker."""
+def _is_python(path) -> bool:
+    return os.path.basename(path or "").lower().startswith("python")
+
+
+_MISSING = object()
+
+
+class _SpawnGuard:
+    """While worker processes are created, make "spawn" start ``exe`` with a clean main.
+
+    Inside programs that embed Python (QGIS) three process-wide settings would make
+    "spawn" start the wrong program or run the wrong code in every worker:
+
+    - multiprocessing's executable defaults to ``sys.executable``, the QGIS program;
+    - a true ``sys.frozen`` (set by some embedders) makes it start ``sys.executable``
+      whatever executable was set;
+    - ``__main__.__file__`` / ``__main__.__spec__`` make every worker import the main
+      script again (for example a script run from the QGIS Python console);
+    - on Windows, when ``sys.executable`` differs from ``sys._base_executable``,
+      multiprocessing assumes a virtual environment and starts
+      ``sys._base_executable`` instead of the chosen interpreter (bpo-35797).
+      Inside QGIS that is the QGIS program, so every worker opened a new QGIS.
+      This redirect is switched off while the guard is active, unless the base
+      program is itself a Python interpreter (a real virtual environment).
+
+    The worker functions live in this package, so the workers never need the main
+    module. ``frozen``, the main module and the redirect are restored when the
+    guard exits. The
+    executable is left set to the Python interpreter: multiprocessing also starts its
+    helper processes with it later (the resource tracker on Linux and macOS), and
+    starting the embedding program there would open a new QGIS.
+    """
+
+    def __init__(self, exe: str | None):
+        self.exe = exe
 
     def __enter__(self):
+        from multiprocessing import spawn
+
+        if self.exe:
+            spawn.set_executable(self.exe)
         self.mod = sys.modules.get("__main__")
-        self.saved = None
-        f = getattr(self.mod, "__file__", None)
-        if self.mod is not None and f is not None and not (
-                os.path.isfile(f) and f.endswith((".py", ".pyw"))):
-            self.saved = f
-            del self.mod.__file__
+        self.saved_file = self.saved_spec = _MISSING
+        if self.mod is not None:
+            if getattr(self.mod, "__file__", None) is not None:
+                self.saved_file = self.mod.__file__
+                del self.mod.__file__
+            if getattr(self.mod, "__spec__", None) is not None:
+                self.saved_spec = self.mod.__spec__
+                self.mod.__spec__ = None
+        self.saved_frozen = _MISSING
+        if self.exe and getattr(sys, "frozen", False) and not _same_path(self.exe, sys.executable):
+            self.saved_frozen = sys.frozen
+            sys.frozen = False
+        self.win, self.saved_winenv = None, _MISSING
+        if self.exe and _WINDOWS and not _is_python(getattr(sys, "_base_executable", "")):
+            with contextlib.suppress(Exception):
+                self.win = importlib.import_module("multiprocessing.popen_spawn_win32")
+                if self.win.WINENV:
+                    self.saved_winenv = self.win.WINENV
+                    self.win.WINENV = False
         return self
 
     def __exit__(self, *exc):
-        if self.saved is not None:
-            self.mod.__file__ = self.saved
+        if self.saved_winenv is not _MISSING:
+            self.win.WINENV = self.saved_winenv
+        if self.saved_frozen is not _MISSING:
+            sys.frozen = self.saved_frozen
+        if self.mod is not None:
+            if self.saved_file is not _MISSING:
+                self.mod.__file__ = self.saved_file
+            if self.saved_spec is not _MISSING:
+                self.mod.__spec__ = self.saved_spec
         return False
+
+
+def _same_path(a, b) -> bool:
+    try:
+        return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
+    except (TypeError, ValueError):
+        return False
+
+
+def _host_info() -> str:
+    """The parent-side settings that matter for starting workers (for error messages)."""
+    mod = sys.modules.get("__main__")
+    return (f"program {sys.executable or '?'}; "
+            f"base program {getattr(sys, '_base_executable', None) or '?'}; "
+            f"frozen {bool(getattr(sys, 'frozen', False))}; "
+            f"main file {getattr(mod, '__file__', None) or 'none'}")
 
 
 def _is_gui_parent() -> bool:
@@ -111,8 +192,8 @@ def _ping():
     """Runs in a worker: import the matching code and report what is available."""
     from . import matching as M
 
-    return dict(pid=os.getpid(), python=sys.version.split()[0], cv2=M._HAS_CV2,
-                scipy=M.HAS_SCIPY)
+    return dict(pid=os.getpid(), python=sys.version.split()[0], executable=sys.executable,
+                cv2=M._HAS_CV2, scipy=M.HAS_SCIPY)
 
 
 _WORKER_READY = False
@@ -135,11 +216,11 @@ def _run_tile(payload: dict) -> dict:
 def get_pool(n: int):
     """Shared process pool with ``n`` workers (created on first use).
 
-    The lock is not held while the first worker starts, so :func:`shutdown`
-    (plugin unload) never waits for a slow start.
+    All ``n`` workers are started here, under :class:`_SpawnGuard`, and each one
+    reports which interpreter it runs. The lock is not held while they start, so
+    :func:`shutdown` (plugin unload) never waits for a slow start.
     """
     global _POOL, _POOL_N, _DISABLED_REASON, _STARTING
-    from multiprocessing import spawn
 
     with _LOCK:
         if _DISABLED_REASON:
@@ -149,23 +230,26 @@ def get_pool(n: int):
         _shutdown_locked()
         exe = python_executable()
         if exe is None:
-            _DISABLED_REASON = "no Python interpreter found for worker processes"
+            _DISABLED_REASON = f"no Python interpreter found for worker processes ({_host_info()})"
             raise PoolUnavailable(_DISABLED_REASON)
         gen = _GEN
-        prev_exe = spawn.get_executable()
         pool = None
         try:
             ctx = multiprocessing.get_context("spawn")
-            ctx.set_executable(exe)  # note: global setting of multiprocessing
-            pool = cf.ProcessPoolExecutor(max_workers=n, mp_context=ctx)
-            with _SafeMain():
-                fut = pool.submit(_ping)
+            with _SpawnGuard(exe):  # also covers helper processes started with the pool
+                pool = cf.ProcessPoolExecutor(max_workers=n, mp_context=ctx)
+                pool.corrsurf_exe = exe
+                # "spawn" creates a process for each task submitted while none is idle,
+                # so one task per worker starts all of them now, inside the guard
+                futs = [pool.submit(_ping) for _ in range(n)]
         except Exception as exc:
-            _startup_failed(pool, prev_exe, exc)
+            _startup_failed(pool, exe, exc)
         _STARTING = pool
-    err = info = None
+    err, infos = None, []
+    deadline = time.monotonic() + STARTUP_TIMEOUT
     try:
-        info = fut.result(timeout=STARTUP_TIMEOUT)
+        for f in futs:
+            infos.append(f.result(timeout=max(0.1, deadline - time.monotonic())))
     except Exception as exc:  # broken interpreter, missing modules, timeout ...
         err = exc
     with _LOCK:
@@ -173,25 +257,32 @@ def get_pool(n: int):
         if gen != _GEN:  # shutdown() was called meanwhile
             _kill(pool)
             raise PoolUnavailable("worker processes were stopped")
+        if err is None:
+            wrong = [i.get("executable") for i in infos
+                     if not os.path.basename(i.get("executable") or "").lower().startswith("python")]
+            if wrong:
+                err = RuntimeError(f"a worker runs {wrong[0]} instead of Python")
         if err is not None:
-            _startup_failed(pool, prev_exe, err)
+            _startup_failed(pool, exe, err)
         _POOL, _POOL_N = pool, n
-        pool.info = dict(info, executable=exe, workers=n)
+        pool.info = dict(infos[0], executable=exe, workers=n)
         return pool
 
 
-def _startup_failed(pool, prev_exe, exc):
+def _startup_failed(pool, exe, exc):
     """(Lock held.) Clean up after a failed start and switch the pool off for this session."""
     global _DISABLED_REASON
-    from multiprocessing import spawn
-
+    codes = []
+    with contextlib.suppress(Exception):
+        procs = (getattr(pool, "_processes", None) or {}).values()
+        codes = sorted({p.exitcode for p in procs if p.exitcode is not None})
     if pool is not None:
         _kill(pool)
-    with contextlib.suppress(Exception):
-        spawn.set_executable(prev_exe)
     first = next((ln.strip() for ln in str(exc).splitlines() if ln.strip()), "")
     _DISABLED_REASON = (f"worker processes could not start ({type(exc).__name__}"
-                        + (f": {first}" if first else "") + ")")
+                        + (f": {first}" if first else "") + f"); worker program {exe}"
+                        + (f", exit code {', '.join(map(str, codes))}" if codes else "")
+                        + f"; {_host_info()}")
     raise PoolUnavailable(_DISABLED_REASON) from exc
 
 
@@ -268,7 +359,7 @@ def run_tiles(pool, tiles, make_payload, on_result, cancel=None, max_inflight=No
     def submit(k):
         payload = make_payload(todo[k])
         try:
-            with _SafeMain():
+            with _SpawnGuard(getattr(pool, "corrsurf_exe", None)):
                 fut = pool.submit(_run_tile, payload)
         except RuntimeError as exc:  # pool shut down meanwhile (e.g. plugin unloaded)
             raise cf.process.BrokenProcessPool(str(exc)) from exc

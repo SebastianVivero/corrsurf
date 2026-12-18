@@ -167,6 +167,8 @@ LOWRATIO = 5  # peak ratio below threshold
 TOOLARGE = 6  # displacement larger than allowed
 OUTLIER = 7  # rejected by the neighbourhood (median) filter
 BACKMATCH = 8  # back-matching (image 2 -> image 1) does not return to the start
+TOOSMALL = 9  # displacement smaller than the minimum (e.g. stable ground, noise level)
+AZIMUTH = 10  # direction of movement outside the azimuth range
 
 FLAG_NAMES = {
     NOT_PROCESSED: "outside AOI",
@@ -179,6 +181,8 @@ FLAG_NAMES = {
     TOOLARGE: "displacement too large",
     OUTLIER: "neighbourhood outlier",
     BACKMATCH: "back-matching mismatch",
+    TOOSMALL: "displacement too small",
+    AZIMUTH: "azimuth outside range",
 }
 
 PEAK_RATIO_CAP = 99.0
