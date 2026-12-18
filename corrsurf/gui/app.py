@@ -7,6 +7,7 @@ run the grid -> tune the filters live -> export.
 """
 from __future__ import annotations
 
+import contextlib
 import logging
 import math
 import os
@@ -36,7 +37,7 @@ from .. import __version__  # noqa: E402
 from .. import matching as M  # noqa: E402
 from .. import parallel  # noqa: E402
 from ..export import export_all  # noqa: E402
-from ..pipeline import DEFAULT_MIN_PEAK, Project, RunCancelled, Settings  # noqa: E402
+from ..pipeline import DEFAULT_MIN_PEAK, Project, RunCancelled, Settings, azimuth_in_range  # noqa: E402
 from ..plotting import (  # noqa: E402
     AOI_COLOR, draw_aoi, draw_background, draw_inspector, draw_results, stretch_limits,
 )
@@ -340,8 +341,23 @@ class MainWindow(QMainWindow):
                                  tip="Minimum correlation peak (NCC/OC/PC values are not comparable)")
         self.sp_ratio = _dspin(1.0, 50, 1.0, 0.1, 2, special="off",
                                tip="Minimum ratio of highest to second-highest correlation peak")
+        self.sp_mindisp = _dspin(0, 100000, 0, 0.1, 2, " px", special="off",
+                                 tip="Reject smaller displacements, e.g. stable ground or "
+                                     "movements below the noise level")
         self.sp_maxdisp = _dspin(0, 100000, 0, 1, 1, " px", special="off",
                                  tip="Reject displacements larger than this")
+        self.chk_azimuth = QCheckBox("Azimuth range")
+        self.chk_azimuth.setToolTip("Keep only vectors that point in this direction (azimuth in degrees, "
+                                    "clockwise from grid north). A range such as 300° to 60° "
+                                    "passes through north.")
+        self.sp_azmin = _dspin(0, 360, 0, 5, 0, "°", tip="Start of the azimuth range (clockwise to the end)")
+        self.sp_azmax = _dspin(0, 360, 360, 5, 0, "°", tip="End of the azimuth range")
+        az_row = QHBoxLayout()
+        az_row.addWidget(self.sp_azmin)
+        az_row.addWidget(QLabel("to"))
+        az_row.addWidget(self.sp_azmax)
+        self.chk_azimuth.toggled.connect(self._azimuth_enabled)
+        self._azimuth_enabled(False)
         self.chk_median = QCheckBox("Neighbourhood median test")
         self.chk_median.setToolTip("Normalized median test (Westerweel & Scarano 2005): rejects "
                                    "vectors that differ from their neighbours")
@@ -349,13 +365,18 @@ class MainWindow(QMainWindow):
         self.sp_medthr = _dspin(0.5, 50, 3.0, 0.5, 1, tip="Threshold of the normalized residual (2-4 typical)")
         form.addRow("Min. peak", self.sp_minpeak)
         form.addRow("Min. peak ratio", self.sp_ratio)
+        form.addRow("Min. displacement", self.sp_mindisp)
         form.addRow("Max. displacement", self.sp_maxdisp)
+        form.addRow(self.chk_azimuth, az_row)
         form.addRow(self.chk_median)
         form.addRow("Window", self.cmb_medwin)
         form.addRow("Threshold", self.sp_medthr)
-        for w in (self.sp_minpeak, self.sp_ratio, self.sp_maxdisp, self.sp_medthr):
+        for w in (self.sp_minpeak, self.sp_ratio, self.sp_mindisp, self.sp_maxdisp, self.sp_medthr):
             w.valueChanged.connect(lambda _v: self.on_filter_changed())
         self.chk_median.toggled.connect(lambda _c: self.on_filter_changed())
+        self.chk_azimuth.toggled.connect(lambda _c: self.on_filter_changed())
+        for w in (self.sp_azmin, self.sp_azmax):
+            w.valueChanged.connect(lambda _v: self.on_filter_changed())
         self.cmb_medwin.currentIndexChanged.connect(lambda _i: self.on_filter_changed())
         self.lbl_filter = _info_label()
         form.addRow(self.lbl_filter)
@@ -523,7 +544,11 @@ class MainWindow(QMainWindow):
         s.compute = self.cmb_compute.currentData()
         s.min_peak = self.sp_minpeak.value()
         s.min_peak_ratio = self.sp_ratio.value()
+        s.min_displacement_px = self.sp_mindisp.value()
         s.max_displacement_px = self.sp_maxdisp.value()
+        s.azimuth_filter = self.chk_azimuth.isChecked()
+        s.azimuth_min = self.sp_azmin.value()
+        s.azimuth_max = self.sp_azmax.value()
         s.median_filter = self.chk_median.isChecked()
         s.median_window = self.cmb_medwin.currentData()
         s.median_threshold = self.sp_medthr.value()
@@ -555,7 +580,11 @@ class MainWindow(QMainWindow):
             _set_combo(self.cmb_compute, s.compute)
             self.sp_minpeak.setValue(s.min_peak)
             self.sp_ratio.setValue(s.min_peak_ratio)
+            self.sp_mindisp.setValue(s.min_displacement_px)
             self.sp_maxdisp.setValue(s.max_displacement_px)
+            self.chk_azimuth.setChecked(s.azimuth_filter)
+            self.sp_azmin.setValue(s.azimuth_min)
+            self.sp_azmax.setValue(s.azimuth_max)
             self.chk_median.setChecked(s.median_filter)
             _set_combo(self.cmb_medwin, s.median_window)
             self.sp_medthr.setValue(s.median_threshold)
@@ -688,11 +717,17 @@ class MainWindow(QMainWindow):
             except ValueError as exc:
                 txt += f"\n⚠ {exc}"
         self.lbl_geom.setText(txt)
-        ftxt = ""
-        if res_m and s.max_displacement_px > 0:
-            ftxt = f"Max. displacement = {s.max_displacement_px * res_m:g} m"
-            if dt:
-                ftxt += f" ({s.max_displacement_px * res_m / abs(dt):.3g} m/yr)"
+        parts = []
+        for label, px in (("Min.", s.min_displacement_px), ("Max.", s.max_displacement_px)):
+            if res_m and px > 0:
+                t = f"{label} displacement = {px * res_m:g} m"
+                if dt:
+                    t += f" ({px * res_m / abs(dt):.3g} m/yr)"
+                parts.append(t)
+        if s.azimuth_filter:
+            wrap = " (through north)" if s.azimuth_min % 360 > s.azimuth_max % 360 else ""
+            parts.append(f"Azimuth {s.azimuth_min:g}° to {s.azimuth_max:g}°{wrap}")
+        ftxt = "\n".join(parts)
         self.lbl_filter.setText(ftxt)
 
     def run_matching(self):
@@ -764,6 +799,10 @@ class MainWindow(QMainWindow):
         self._set_running(False)
 
     # ------------------------------------------------------------- filters
+    def _azimuth_enabled(self, on):
+        self.sp_azmin.setEnabled(bool(on))
+        self.sp_azmax.setEnabled(bool(on))
+
     def on_filter_changed(self):
         if self._loading_ui:
             return
@@ -868,11 +907,9 @@ class MainWindow(QMainWindow):
 
     def _cancel_selector(self):
         if self._selector is not None:
-            try:
+            with contextlib.suppress(Exception):
                 self._selector.set_active(False)
                 self._selector.disconnect_events()
-            except Exception:
-                pass
             self._selector = None
 
     def _need_images(self) -> bool:
@@ -972,14 +1009,19 @@ class MainWindow(QMainWindow):
                 verdict.append("below min. peak")
             if s.min_peak_ratio > 1 and m.peak_ratio < s.min_peak_ratio:
                 verdict.append("below min. peak ratio")
+            d_px = math.hypot(info["dx"], info["dy"])
+            if 0 < s.max_displacement_px < d_px:
+                verdict.append("above max. displacement")
+            if d_px < s.min_displacement_px:
+                verdict.append("below min. displacement")
+            elif s.azimuth_filter and not azimuth_in_range(info["azimuth"], s.azimuth_min, s.azimuth_max):
+                verdict.append("outside azimuth range")
             lines.append("Would be rejected: " + ", ".join(verdict) if verdict
-                         else "Passes the peak filters.")
+                         else "Passes the point filters.")
         self.insp_text.setText("\n".join(lines))
         for line in self._marks:
-            try:
+            with contextlib.suppress(Exception):
                 line.remove()
-            except Exception:
-                pass
         self._marks = self.ax.plot([info["x"]], [info["y"]], "+", color=AOI_COLOR, ms=14, mew=2,
                                    zorder=6)
         self.canvas.draw_idle()
