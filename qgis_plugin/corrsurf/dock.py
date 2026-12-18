@@ -36,7 +36,7 @@ from .engine import gpu as _gpu  # noqa: E402
 from .engine import matching as M  # noqa: E402
 from .engine import parallel as _parallel  # noqa: E402
 from .engine.export import export_all  # noqa: E402
-from .engine.pipeline import DEFAULT_MIN_PEAK, Project, Settings  # noqa: E402
+from .engine.pipeline import DEFAULT_MIN_PEAK, Project, Settings, azimuth_in_range  # noqa: E402
 from .engine.raster import date_from_filename  # noqa: E402
 from .coreg_panel import REMEMBER as COREG_REMEMBER  # noqa: E402
 from .coreg_panel import CoregPanel  # noqa: E402
@@ -49,8 +49,9 @@ TAG = "CorrSurf"
 SETTINGS_KEY = "CorrSurf/last_settings"
 # Parameters remembered between QGIS sessions (paths, dates and areas are not).
 REMEMBER = ("method", "block_size", "search_size", "grid_spacing", "subpixel", "upsample", "prefilter",
-            "highpass_sigma", "min_peak", "min_peak_ratio", "max_displacement_px",
-            "median_filter", "median_window", "median_threshold", "workers", "compute",
+            "highpass_sigma", "min_peak", "min_peak_ratio", "min_displacement_px",
+            "max_displacement_px", "azimuth_filter", "azimuth_min", "azimuth_max", "median_filter",
+            "median_window", "median_threshold", "workers", "compute",
             "back_matching", "back_tolerance") + COREG_REMEMBER
 
 GUIDE = """
@@ -359,15 +360,32 @@ class CorrSurfDock(QgsDockWidget):
         self.sp_minpeak = _dspin(-1, 1, 0.6, 0.05, 2, tip="Minimum correlation peak")
         self.sp_ratio = _dspin(1.0, 50, 1.0, 0.1, 2, special="off",
                                tip="Minimum ratio of highest to second-highest peak")
+        self.sp_mindisp = _dspin(0, 100000, 0, 0.1, 2, " px", special="off",
+                                 tip="Reject smaller displacements, e.g. stable ground or "
+                                     "movements below the noise level")
         self.sp_maxdisp = _dspin(0, 100000, 0, 1, 1, " px", special="off",
                                  tip="Reject larger displacements")
+        self.chk_azimuth = QCheckBox("Azimuth range")
+        self.chk_azimuth.setToolTip("Keep only vectors that point in this direction (azimuth in degrees, "
+                                    "clockwise from grid north). A range such as 300° to 60° "
+                                    "passes through north.")
+        self.sp_azmin = _dspin(0, 360, 0, 5, 0, "°", tip="Start of the azimuth range (clockwise to the end)")
+        self.sp_azmax = _dspin(0, 360, 360, 5, 0, "°", tip="End of the azimuth range")
+        az_row = QHBoxLayout()
+        az_row.addWidget(self.sp_azmin)
+        az_row.addWidget(QLabel("to"))
+        az_row.addWidget(self.sp_azmax)
+        self.chk_azimuth.toggled.connect(self._azimuth_enabled)
+        self._azimuth_enabled(False)
         self.chk_median = QCheckBox("Neighbourhood median test")
         self.chk_median.setChecked(True)
         self.cmb_medwin = _combo([(3, "3 x 3"), (5, "5 x 5"), (7, "7 x 7")])
         self.sp_medthr = _dspin(0.5, 50, 3.0, 0.5, 1, tip="Normalized residual threshold (2-4)")
         form.addRow("Min. peak", self.sp_minpeak)
         form.addRow("Min. peak ratio", self.sp_ratio)
+        form.addRow("Min. displacement", self.sp_mindisp)
         form.addRow("Max. displacement", self.sp_maxdisp)
+        form.addRow(self.chk_azimuth, az_row)
         form.addRow(self.chk_median)
         form.addRow("Window", self.cmb_medwin)
         form.addRow("Threshold", self.sp_medthr)
@@ -375,9 +393,13 @@ class CorrSurfDock(QgsDockWidget):
                                  tip="Maximum round-trip error of the back-matching check "
                                      "(needs 'Back-matching' in the Matching tab)")
         form.addRow("Max. back-match error", self.sp_backtol)
-        for w in (self.sp_minpeak, self.sp_ratio, self.sp_maxdisp, self.sp_medthr, self.sp_backtol):
+        for w in (self.sp_minpeak, self.sp_ratio, self.sp_mindisp, self.sp_maxdisp, self.sp_medthr,
+                  self.sp_backtol):
             w.valueChanged.connect(lambda _v: self.on_filter_changed())
         self.chk_median.toggled.connect(lambda _c: self.on_filter_changed())
+        self.chk_azimuth.toggled.connect(lambda _c: self.on_filter_changed())
+        for w in (self.sp_azmin, self.sp_azmax):
+            w.valueChanged.connect(lambda _v: self.on_filter_changed())
         self.cmb_medwin.currentIndexChanged.connect(lambda _i: self.on_filter_changed())
         self.lbl_filter = _info_label()
         form.addRow(self.lbl_filter)
@@ -509,7 +531,11 @@ class CorrSurfDock(QgsDockWidget):
         s.compute = self.cmb_compute.currentData()
         s.min_peak = self.sp_minpeak.value()
         s.min_peak_ratio = self.sp_ratio.value()
+        s.min_displacement_px = self.sp_mindisp.value()
         s.max_displacement_px = self.sp_maxdisp.value()
+        s.azimuth_filter = self.chk_azimuth.isChecked()
+        s.azimuth_min = self.sp_azmin.value()
+        s.azimuth_max = self.sp_azmax.value()
         s.median_filter = self.chk_median.isChecked()
         s.median_window = self.cmb_medwin.currentData()
         s.median_threshold = self.sp_medthr.value()
@@ -530,7 +556,9 @@ class CorrSurfDock(QgsDockWidget):
                     w.setValue(int(d[key]))
             for key, w in (("highpass_sigma", self.sp_sigma), ("min_peak", self.sp_minpeak),
                            ("min_peak_ratio", self.sp_ratio),
+                           ("min_displacement_px", self.sp_mindisp),
                            ("max_displacement_px", self.sp_maxdisp),
+                           ("azimuth_min", self.sp_azmin), ("azimuth_max", self.sp_azmax),
                            ("median_threshold", self.sp_medthr)):
                 if key in d:
                     w.setValue(float(d[key]))
@@ -546,6 +574,8 @@ class CorrSurfDock(QgsDockWidget):
                 _set_combo(self.cmb_medwin, int(d["median_window"]))
             if "median_filter" in d:
                 self.chk_median.setChecked(bool(d["median_filter"]))
+            if "azimuth_filter" in d:
+                self.chk_azimuth.setChecked(bool(d["azimuth_filter"]))
             if "back_matching" in d:
                 self.chk_back.setChecked(bool(d["back_matching"]))
             if "back_tolerance" in d:
@@ -844,10 +874,17 @@ class CorrSurfDock(QgsDockWidget):
                 why.append("below min. peak")
             if s.min_peak_ratio > 1 and m.peak_ratio < s.min_peak_ratio:
                 why.append("below min. peak ratio")
+            d_px = math.hypot(info["dx"], info["dy"])
+            if 0 < s.max_displacement_px < d_px:
+                why.append("above max. displacement")
+            if d_px < s.min_displacement_px:
+                why.append("below min. displacement")
+            elif s.azimuth_filter and not azimuth_in_range(info["azimuth"], s.azimuth_min, s.azimuth_max):
+                why.append("outside azimuth range")
             be = info.get("back_error", float("nan"))
             if s.back_matching and s.back_tolerance > 0 and be > s.back_tolerance:
                 why.append("back-matching mismatch")
-            lines.append("Would be rejected: " + ", ".join(why) if why else "Passes the peak filters.")
+            lines.append("Would be rejected: " + ", ".join(why) if why else "Passes the point filters.")
         else:
             lines.append(M.FLAG_NAMES[m.flag])
         self.inspector.show_result(info, s.method, "\n".join(lines))
@@ -977,7 +1014,10 @@ class CorrSurfDock(QgsDockWidget):
                 try:
                     s.aoi = self.aoi_rings()
                     _, _, inside = self.project.grid_points()
-                    txt += f"\n{int(inside.sum()):,} grid points in the area."
+                    if inside.any():
+                        txt += f"\n{int(inside.sum()):,} grid points in the area."
+                    else:
+                        txt += f"\n⚠ {self.project.aoi_problem()}"
                 except Exception as exc:
                     txt += f"\n⚠ {exc}"
         if s.subpixel == "intensity":
@@ -994,11 +1034,17 @@ class CorrSurfDock(QgsDockWidget):
             txt += (f"\nCo-registration applied ({t.get('model', '')}, shift "
                     f"{t.get('tx', 0):+.3f} / {t.get('ty', 0):+.3f} m).")
         self.lbl_geom.setText(txt)
-        ftxt = ""
-        if res_m and s.max_displacement_px > 0:
-            ftxt = f"Max. displacement = {s.max_displacement_px * res_m:g} m"
-            if dt:
-                ftxt += f" ({s.max_displacement_px * res_m / abs(dt):.3g} m/yr)"
+        parts = []
+        for label, px in (("Min.", s.min_displacement_px), ("Max.", s.max_displacement_px)):
+            if res_m and px > 0:
+                t = f"{label} displacement = {px * res_m:g} m"
+                if dt:
+                    t += f" ({px * res_m / abs(dt):.3g} m/yr)"
+                parts.append(t)
+        if s.azimuth_filter:
+            wrap = " (through north)" if s.azimuth_min % 360 > s.azimuth_max % 360 else ""
+            parts.append(f"Azimuth {s.azimuth_min:g}° to {s.azimuth_max:g}°{wrap}")
+        ftxt = "\n".join(parts)
         self.lbl_filter.setText(ftxt)
 
     # =============================================================== run
@@ -1017,7 +1063,7 @@ class CorrSurfDock(QgsDockWidget):
             s.aoi = self.aoi_rings()
             _, _, inside = self.project.grid_points()
             if not inside.any():
-                raise ValueError("The area of interest contains no grid points.")
+                raise ValueError(self.project.aoi_problem())
         except ValueError as exc:
             QMessageBox.warning(self, TAG, str(exc))
             return
@@ -1093,6 +1139,10 @@ class CorrSurfDock(QgsDockWidget):
             self.fail("Matching failed", task.error or "Unknown error")
 
     # ===================================================== live updates
+    def _azimuth_enabled(self, on):
+        self.sp_azmin.setEnabled(bool(on))
+        self.sp_azmax.setEnabled(bool(on))
+
     def on_filter_changed(self):
         if self._loading:
             return

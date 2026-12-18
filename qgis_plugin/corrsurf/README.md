@@ -2,7 +2,7 @@
 
 Feature tracking by image correlation: surface displacement and velocity of rock glaciers, landslides and other mass movements from two rasters.
 
-CorrSurf matches a regular grid of points between two co-registered rasters (an earlier and a later image) using normalized cross-correlation, orientation correlation or phase correlation with sub-pixel precision (peak fitting on the correlation surface, or bi-cubic interpolation of the image intensities prior to matching after Debella-Gilo and Kääb 2011). A point inspector shows the reference block, the search window and the correlation surface for any clicked point, so window sizes can be tuned before a run. Matching runs in the background; results are added as velocity arrows coloured by magnitude, rejected points and a velocity raster, and quality filters (correlation peak, peak ratio, maximum displacement, normalized median test) update the layers live. Optional co-registration from stable ground (shift, Helmert or affine transformation with a residual report) removes misregistration, and a back-matching check rejects inconsistent matches. Large grids are matched on all CPU cores in parallel, or optionally on an NVIDIA GPU. Results export to CSV, GeoJSON and GeoTIFF. Only NumPy and GDAL (shipped with QGIS) are required; SciPy and OpenCV are used for speed when installed. Independent implementation in Python of the published methods with extra features (e.g., Kääb and Vollmer 2000; Debella-Gilo and Kääb 2011; Heid and Kääb 2012).
+CorrSurf matches a regular grid of points between two co-registered rasters (an earlier and a later image) using normalized cross-correlation, orientation correlation or phase correlation with sub-pixel precision (peak fitting on the correlation surface, or bi-cubic interpolation of the image intensities prior to matching after Debella-Gilo and Kääb 2011). A point inspector shows the reference block, the search window and the correlation surface for any clicked point, so window sizes can be tuned before a run. Matching runs in the background; results are added as velocity arrows coloured by magnitude, rejected points and a velocity raster, and quality filters (correlation peak, peak ratio, minimum and maximum displacement, azimuth range, normalized median test) update the layers live. Optional co-registration from stable ground (shift, Helmert or affine transformation with a residual report) removes misregistration, and a back-matching check rejects inconsistent matches. Large grids are matched on all CPU cores in parallel, or optionally on an NVIDIA GPU. Results export to CSV, GeoJSON and GeoTIFF. Only NumPy and GDAL (shipped with QGIS) are required; SciPy and OpenCV are used for speed when installed. Independent implementation in Python of the published methods with extra features (e.g., Kääb and Vollmer 2000; Debella-Gilo and Kääb 2011; Heid and Kääb 2012).
 
 Created by Sebastián Vivero. Source code and issue tracker: [github.com/SebastianVivero/corrsurf](https://github.com/SebastianVivero/corrsurf).
 
@@ -52,7 +52,7 @@ It works on QGIS 3.28 and later, and on QGIS 4. It needs only NumPy and GDAL, wh
    - `vectors`: arrows coloured by velocity, with all attributes (east, north, displacement, velocity, azimuth, peak, peak ratio, back-matching error). The arrows are exaggerated by the factor shown in the layer name.
    - `rejected points`: rejected grid points with the reason in `flag_name`. Hidden by default.
    - a velocity (or displacement) raster on the point grid.
-7. **Filters and display.** The minimum peak, peak ratio, maximum displacement, median test, colour ramp and arrow scale all update the layers immediately.
+7. **Filters and display.** The minimum peak, peak ratio, minimum and maximum displacement, azimuth range, median test, colour ramp and arrow scale all update the layers immediately.
 8. **Export.** Writes CSV, GeoJSON points, true-length GeoJSON vectors, a multi-band GeoTIFF grid and a metadata JSON. **Save settings** stores a JSON file that the standalone command line tool can also run.
 
 Errors and run details go to **View > Panels > Log Messages**, in the *CorrSurf* tab.
@@ -128,9 +128,9 @@ This means pip has replaced the NumPy of QGIS, for example during a CuPy 14 inst
 
 If you use CorrSurf in your work, please cite the software (the metadata is in `CITATION.cff`):
 
-> Vivero, S. (2026). *CorrSurf: feature tracking by image correlation for surface displacement and velocity* (Version 1.0.2) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.24939402
+> Vivero, S. (2026). *CorrSurf: feature tracking by image correlation for surface displacement and velocity* (Version 1.0.3) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.25390935
 
-This DOI is for version 1.0.2. To cite all versions (it always resolves to the latest one), use https://doi.org/10.5281/zenodo.24318228
+This DOI is for version 1.0.3. To cite all versions (it always resolves to the latest one), use https://doi.org/10.5281/zenodo.24318228
 
 Please also cite the methods you used (see References).
 
