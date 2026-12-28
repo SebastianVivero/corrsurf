@@ -8,9 +8,15 @@ Created by Sebastián Vivero. Source code and issue tracker: [github.com/Sebasti
 
 ## Install
 
+From the QGIS plugin repository (recommended):
+
+1. In QGIS, open **Plugins > Manage and Install Plugins...**, search for **CorrSurf** and click **Install Plugin** ([plugin page](https://plugins.qgis.org/plugins/corrsurf/)).
+2. Open CorrSurf with its toolbar button or **Raster > CorrSurf**. The panel docks on the right.
+
+From a ZIP file:
+
 1. In QGIS, open **Plugins > Manage and Install Plugins... > Install from ZIP**.
-2. Choose `corrsurf.zip` and click **Install Plugin**.
-3. Open CorrSurf with its toolbar button or **Raster > CorrSurf**. The panel docks on the right.
+2. Choose `corrsurf.zip` (or `corrsurf-qgis-plugin-1.0.3.zip` from [Zenodo](https://doi.org/10.5281/zenodo.25390935)) and click **Install Plugin**.
 
 It works on QGIS 3.28 and later, and on QGIS 4. It needs only NumPy and GDAL, which come with QGIS. If SciPy or OpenCV is installed, it uses them to run faster.
 
