@@ -22,13 +22,17 @@ It follows the image-correlation workflow described for CIAS (Kääb & Vollmer, 
 - **Point inspector**: click anywhere to see the reference block, the search window and the correlation surface for the current settings. Use it to tune the window sizes before running the grid.
 - **Blink comparator**: flips between the two images.
 - **Velocity**: given the image dates, it computes velocity in m/yr. Dates are read from file names such as Sentinel-2 or Landsat product names, or `..._2020-08-15.tif`.
-- **Different pixel grids**: image 2 is resampled automatically (cubic) onto the grid of image 1. This requires rasterio.
+- **Different pixel grids**: image 2 is resampled automatically (cubic) onto the grid of image 1. This needs rasterio or GDAL; the QGIS plugin uses the GDAL that comes with QGIS.
 - **Outputs**: CSV, GeoJSON points and vectors, a multi-band GeoTIFF on the point grid, and JSON metadata. Settings are saved as JSON so runs can be repeated from the command line.
 - **Speed and large images**: images are read tile by tile. The tiles are matched by several CPU processes in parallel (all cores but two by default), or optionally on an NVIDIA GPU with CuPy.
 
 ## QGIS plugin: CorrSurf
 
-The same engine is also available as the QGIS plugin **CorrSurf** (QGIS 3.28+ and QGIS 4). It has a dock panel, draws the area of interest and the stable ground on the map, includes the point inspector, the co-registration and back-matching, runs in the background, and adds styled result layers. Build the installable zip with:
+The same engine is also available as the QGIS plugin **CorrSurf** (QGIS 3.28+ and QGIS 4). It has a dock panel, draws the area of interest and the stable ground on the map, includes the point inspector, the co-registration and back-matching, runs in the background, and adds styled result layers.
+
+**Install from the QGIS plugin repository (recommended).** In QGIS, open **Plugins > Manage and Install Plugins**, search for **CorrSurf** and click **Install Plugin**. The plugin page is [plugins.qgis.org/plugins/corrsurf](https://plugins.qgis.org/plugins/corrsurf/); version 1.0.3 is the current stable release.
+
+**Install from a ZIP file.** Download `corrsurf-qgis-plugin-1.0.3.zip` from [Zenodo](https://doi.org/10.5281/zenodo.25390935), or build the zip from this repository:
 
 ```bash
 python tools/build_qgis_plugin.py          # -> dist/corrsurf.zip
@@ -202,4 +206,4 @@ Please also cite the methods you used (see References).
 
 Copyright (C) 2026 Sebastián Vivero.
 
-CorrSurf is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See `LICENSE` for the full text.
+CorrSurf is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See `LICENSE.txt` for the full text.
